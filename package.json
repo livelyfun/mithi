@@ -4,9 +4,10 @@
   "version": "1.0.0",
   "description": "3D room portfolio of Mithlesh Kumar Das — backend and full-stack developer.",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "lint": "tsc --noEmit",
+    "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
   "devDependencies": {
     "@ashthornton/asscroll": "^2.0.7",
@@ -17,6 +18,17 @@
     "vite": "^6.0.0"
   },
   "dependencies": {
-    "howler": "^2.2.4"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/howler": "^2.2.13",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "howler": "^2.2.4",
+    "lucide-react": "^1.90.0",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
   }
 }
