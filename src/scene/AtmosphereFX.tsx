@@ -52,7 +52,9 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
   const fireflyRef = useRef<THREE.Points | null>(null);
   const birdGroupRef = useRef<THREE.Group | null>(null);
   const sunDiscRef = useRef<THREE.Mesh | null>(null);
+  const sunHaloRef = useRef<THREE.Sprite | null>(null);
   const moonDiscRef = useRef<THREE.Mesh | null>(null);
+  const hazeGroupRef = useRef<THREE.Group | null>(null);
 
   // Soft plumes: waterfall mist, Tea House chimney smoke, and brass kettle steam
   const puffs = useMemo<PuffSpec[]>(() => {
@@ -222,16 +224,32 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
       }
     }
 
-    // 4. Dawn Sun disc & Night Moon disc
+    // 4. Dawn Sun disc, sunrise halo & Night Moon disc
     if (sunDiscRef.current) {
       sunDiscRef.current.visible = nf < 0.85;
       const mat = sunDiscRef.current.material as THREE.MeshBasicMaterial;
       mat.opacity = Math.max(0, 1 - nf * 1.35) * 0.92;
     }
+    if (sunHaloRef.current) {
+      sunHaloRef.current.visible = nf < 0.85;
+      const mat = sunHaloRef.current.material as THREE.SpriteMaterial;
+      mat.opacity = Math.max(0, 1 - nf * 1.35) * 0.42;
+    }
     if (moonDiscRef.current) {
       moonDiscRef.current.visible = nf > 0.15;
       const mat = moonDiscRef.current.material as THREE.MeshBasicMaterial;
       mat.opacity = Math.max(0, (nf - 0.15) / 0.85) * 0.95;
+    }
+    // 5. Layered aerial haze veils drifting across Kanchenjunga mid-slopes
+    if (hazeGroupRef.current && !reducedMotion) {
+      hazeGroupRef.current.children.forEach((child, i) => {
+        if (!(child instanceof THREE.Sprite)) return;
+        const baseX = (i - 3.5) * 28;
+        child.position.x = baseX + Math.sin(t * 0.05 + i * 1.4) * 9;
+        const mat = child.material as THREE.SpriteMaterial;
+        mat.color.set(nf > 0.5 ? '#313C4E' : '#F6DEC9');
+        mat.opacity = THREE.MathUtils.lerp(0.32, 0.22, nf);
+      });
     }
   });
 
@@ -281,11 +299,42 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
         ))}
       </group>
 
-      {/* Dawn Sun Disc low behind Kanchenjunga */}
+      {/* Dawn Sun Disc & Soft Sunrise Halo */}
+      <sprite ref={sunHaloRef} position={[-38, 16, -212]} scale={[78, 78, 1]}>
+        <spriteMaterial
+          map={spriteTex}
+          color="#FFD6A0"
+          transparent
+          opacity={0.42}
+          depthWrite={false}
+          fog={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </sprite>
       <mesh ref={sunDiscRef} position={[-38, 16, -210]}>
         <circleGeometry args={[12, 32]} />
         <meshBasicMaterial color="#FFE4B5" transparent opacity={0.9} fog={false} toneMapped={false} />
       </mesh>
+
+      {/* Layered Aerial Mountain Haze Veils across Kanchenjunga slopes */}
+      <group ref={hazeGroupRef}>
+        {Array.from({ length: 8 }, (_, i) => (
+          <sprite
+            key={i}
+            position={[(i - 3.5) * 28, -10 + (i % 3) * 7, -125 - (i % 2) * 28]}
+            scale={[92 + (i % 3) * 22, 26 + (i % 2) * 10, 1]}
+          >
+            <spriteMaterial
+              map={spriteTex}
+              color="#F6DEC9"
+              transparent
+              opacity={0.32}
+              depthWrite={false}
+              fog={false}
+            />
+          </sprite>
+        ))}
+      </group>
 
       {/* Night Moon Disc */}
       <mesh ref={moonDiscRef} position={[62, 17, -205]} visible={false}>

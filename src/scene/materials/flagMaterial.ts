@@ -6,12 +6,49 @@ export interface FlagMaterialHandle {
   dispose: () => void;
 }
 
+function createLungtaClothTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#F5F2EB';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.04)';
+  for (let i = 0; i < size; i += 4) {
+    ctx.fillRect(0, i, size, 1);
+    ctx.fillRect(i, 0, 1, size);
+  }
+
+  ctx.strokeStyle = 'rgba(30,26,22,0.28)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 10, size - 20, size - 20);
+
+  ctx.fillStyle = 'rgba(30,26,22,0.24)';
+  for (let y = 26; y <= size - 26; y += 12) {
+    for (let x = 22; x < size - 28; x += 14) {
+      const w = 6 + ((x * 7 + y * 3) % 6);
+      ctx.fillRect(x, y, w, 3);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createFlagMaterial(): FlagMaterialHandle {
   const uniforms = { uTime: { value: 0 } };
+  const map = createLungtaClothTexture();
+
   const material = new THREE.MeshStandardMaterial({
     name: 'M_Flag',
     vertexColors: true,
-    roughness: 0.85,
+    map,
+    roughness: 0.92,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
@@ -30,11 +67,14 @@ export function createFlagMaterial(): FlagMaterialHandle {
         transformed.z += flutter * swayW;`
       );
   };
-  material.customProgramCacheKey = () => 'himalayan-flag-sway-v1';
+  material.customProgramCacheKey = () => 'himalayan-flag-cloth-v2';
 
   return {
     material,
     uniforms,
-    dispose: () => material.dispose(),
+    dispose: () => {
+      map.dispose();
+      material.dispose();
+    },
   };
 }

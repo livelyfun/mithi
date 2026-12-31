@@ -1,6 +1,6 @@
 import { Component, Suspense, useCallback, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { DEFAULT_CAMERA_STOPS, type CameraStop } from '../lib/cameraPath';
 import { useSceneQuality } from './useSceneQuality';
@@ -120,6 +120,13 @@ export function IslandCanvas({
           {!quality.reducedMotion && (
             <SafeBoundary fallback={null}>
               <EffectComposer multisampling={0}>
+                <N8AO
+                  halfRes
+                  aoRadius={1.4}
+                  intensity={1.75}
+                  distanceFalloff={0.85}
+                  color="#1B1612"
+                />
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={1.05}

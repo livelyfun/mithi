@@ -6,6 +6,7 @@ import { DEFAULT_CAMERA_STOPS, type CameraStop, type StationId } from '../lib/ca
 import { findById, getInteractionLabel } from '../lib/stationMap';
 import { JOURNEY_SLIDES, PROFILE_INFO, PROJECTS, SKILL_GROUPS } from '../data/portfolioData';
 import type { ProjectItem } from '../data/types';
+import { createTactileVertexMaterial } from './materials/tactileVertexMaterial';
 import { createFlagMaterial } from './materials/flagMaterial';
 import { createWaterMaterial } from './materials/waterMaterial';
 import { createGlowMaterial } from './materials/glowMaterial';
@@ -63,21 +64,16 @@ export function Island({
   const flagTimeRef = useRef(0);
 
   const materials = useMemo(() => {
-    const vertexMat = new THREE.MeshStandardMaterial({
-      name: 'M_Vertex',
-      vertexColors: true,
-      roughness: 0.9,
-      metalness: 0.0,
-    });
+    const vertexHandle = createTactileVertexMaterial();
     const flagHandle = createFlagMaterial();
     const waterHandle = createWaterMaterial();
     const glowHandle = createGlowMaterial();
-    return { vertexMat, flagHandle, waterHandle, glowHandle };
+    return { vertexHandle, flagHandle, waterHandle, glowHandle };
   }, []);
 
   useEffect(() => {
     return () => {
-      materials.vertexMat.dispose();
+      materials.vertexHandle.dispose();
       materials.flagHandle.dispose();
       materials.waterHandle.dispose();
       materials.glowHandle.dispose();
@@ -162,7 +158,7 @@ export function Island({
         if (matName.startsWith('M_Glow')) obj.material = materials.glowHandle.material;
         else if (matName.startsWith('M_Water')) obj.material = materials.waterHandle.material;
         else if (matName.startsWith('M_Flag')) obj.material = materials.flagHandle.material;
-        else obj.material = materials.vertexMat;
+        else obj.material = materials.vertexHandle.material;
 
         const isBackdrop = obj.name.startsWith('Mtn_');
         obj.castShadow = role !== 'cloud' && !isBackdrop;
@@ -203,7 +199,7 @@ export function Island({
     windBoostRef.current = Math.max(0, windBoostRef.current - dt * 1.4);
     flagTimeRef.current += dt * (1.0 + windBoostRef.current * 2.8);
     materials.flagHandle.uniforms.uTime.value = flagTimeRef.current;
-    materials.waterHandle.uniforms.uTime.value = t;
+    materials.waterHandle.update(t);
 
     for (const a of animsRef.current) {
       if (a.kind === 'wheel') {
