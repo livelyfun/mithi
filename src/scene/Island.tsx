@@ -1,15 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { DEFAULT_CAMERA_STOPS, type CameraStop, type StationId } from '../lib/cameraPath';
 import { findById, getInteractionLabel } from '../lib/stationMap';
 import { JOURNEY_SLIDES, PROFILE_INFO, PROJECTS, SKILL_GROUPS } from '../data/portfolioData';
 import type { ProjectItem } from '../data/types';
-import { createTactileVertexMaterial } from './materials/tactileVertexMaterial';
-import { createFlagMaterial } from './materials/flagMaterial';
-import { createWaterMaterial } from './materials/waterMaterial';
-import { createGlowMaterial } from './materials/glowMaterial';
+import { createPBRLibrary } from './materials/pbrLibrary';
 
 export interface IslandActions {
   onHoverLabel: (label: string | null) => void;
@@ -57,29 +54,24 @@ export function Island({
   onDing,
 }: IslandProps) {
   const { scene } = useGLTF('/models/himalayan-terrace.glb', '/draco/');
+  const { gl } = useThree();
   const hoveredIdRef = useRef<string | null>(null);
   const animsRef = useRef<AnimEntry[]>([]);
   const propLiftsRef = useRef<PropLiftEntry[]>([]);
   const windBoostRef = useRef(0);
   const flagTimeRef = useRef(0);
 
-  const materials = useMemo(() => {
-    const vertexHandle = createTactileVertexMaterial();
-    const flagHandle = createFlagMaterial();
-    const waterHandle = createWaterMaterial();
-    const glowHandle = createGlowMaterial();
-    return { vertexHandle, flagHandle, waterHandle, glowHandle };
-  }, []);
+  const pbrLib = useMemo(
+    () => createPBRLibrary(gl.capabilities.getMaxAnisotropy()),
+    [gl]
+  );
 
   useEffect(() => {
     return () => {
-      materials.vertexHandle.dispose();
-      materials.flagHandle.dispose();
-      materials.waterHandle.dispose();
-      materials.glowHandle.dispose();
+      pbrLib.dispose();
       document.body.style.cursor = 'auto';
     };
-  }, [materials]);
+  }, [pbrLib]);
 
   useLayoutEffect(() => {
     const anims: AnimEntry[] = [];
@@ -159,14 +151,17 @@ export function Island({
           return;
         }
         const matName = (Array.isArray(obj.material) ? obj.material[0]?.name : obj.material?.name) || '';
-        if (matName.startsWith('M_Glow')) obj.material = materials.glowHandle.material;
-        else if (matName.startsWith('M_Water')) obj.material = materials.waterHandle.material;
-        else if (matName.startsWith('M_Flag')) obj.material = materials.flagHandle.material;
-        else obj.material = materials.vertexHandle.material;
+        const baseName = matName.replace(/\.\d+$/, '');
+        if (pbrLib.materials[baseName]) {
+          obj.material = pbrLib.materials[baseName];
+        } else {
+          obj.material = pbrLib.materials.M_Vertex;
+        }
 
         const isBackdrop = obj.name.startsWith('Mtn_');
-        obj.castShadow = !isBackdrop;
-        obj.receiveShadow = true;
+        const isGlass = baseName === 'PBR_Glass';
+        obj.castShadow = !isBackdrop && !isGlass;
+        obj.receiveShadow = !isGlass;
       }
     });
 
@@ -190,20 +185,18 @@ export function Island({
       });
       onStopsLoaded(merged);
     }
-  }, [scene, materials, onStopsLoaded]);
+  }, [scene, pbrLib, onStopsLoaded]);
 
   useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = state.clock.elapsedTime;
-    materials.glowHandle.setNightFactor(nightFactorRef.current);
+    if (!reducedMotion) {
+      windBoostRef.current = Math.max(0, windBoostRef.current - dt * 1.4);
+      flagTimeRef.current += dt * (1.0 + windBoostRef.current * 2.8);
+    }
+    pbrLib.update(reducedMotion ? 0 : flagTimeRef.current, nightFactorRef.current);
 
     if (reducedMotion) return;
-
-    // Flag wind speed with click-triggered gust burst decay
-    windBoostRef.current = Math.max(0, windBoostRef.current - dt * 1.4);
-    flagTimeRef.current += dt * (1.0 + windBoostRef.current * 2.8);
-    materials.flagHandle.uniforms.uTime.value = flagTimeRef.current;
-    materials.waterHandle.update(t);
 
     for (const a of animsRef.current) {
       if (a.kind === 'wheel') {

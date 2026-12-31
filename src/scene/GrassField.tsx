@@ -6,7 +6,6 @@ interface GrassFieldProps {
   reducedMotion: boolean;
 }
 
-// Mirrors terrace rings in blender/scripts/12_vegetation.py (Blender Z-up -> glTF Y-up: x, z, -y)
 const TERRACES: readonly [number, number, number, number][] = [
   [0.0, 0.0, 13.5, 0.6],
   [0.0, 0.8, 11.9, 1.2],
@@ -25,11 +24,11 @@ const KEEP_OUT: readonly [number, number, number][] = [
   [9.5, 4.8, 1.6],
 ];
 
-const GRASS_COLORS = [
-  new THREE.Color('#7FA66A'),
-  new THREE.Color('#A8C686'),
-  new THREE.Color('#649154'),
-  new THREE.Color('#8FB36F'),
+const CLUMP_TINTS = [
+  new THREE.Color('#8BA862'),
+  new THREE.Color('#9DB96E'),
+  new THREE.Color('#6F8F4D'),
+  new THREE.Color('#A8BA6D'),
 ];
 
 function groundZ(bx: number, by: number): number | null {
@@ -49,21 +48,84 @@ function isClear(bx: number, by: number): boolean {
   return true;
 }
 
+/**
+ * Builds a single-mesh organic 5-blade curved grass clump with dark root-to-sunlit-tip vertex shading.
+ */
+function buildGrassClumpGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const rootCol = new THREE.Color('#233818');
+  const midCol = new THREE.Color('#4B6B2F');
+  const tipCol = new THREE.Color('#9AB55D');
+  const tmpCol = new THREE.Color();
+
+  const blades = 5;
+  const segs = 3;
+  let vertOffset = 0;
+
+  for (let b = 0; b < blades; b++) {
+    const yaw = (b / blades) * Math.PI * 2 + (b % 2) * 0.35;
+    const dx = Math.cos(yaw);
+    const dz = Math.sin(yaw);
+    const sx = -dz;
+    const sz = dx;
+    const height = 0.28 + (b % 3) * 0.085;
+    const arch = 0.14 + (b % 2) * 0.06;
+    const baseWidth = 0.042;
+    const radOff = 0.035;
+
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const w = baseWidth * (1 - t * 0.92);
+      const y = height * t;
+      const out = radOff + arch * t * t;
+      const cx = dx * out;
+      const cz = dz * out;
+
+      if (t < 0.5) tmpCol.lerpColors(rootCol, midCol, t * 2);
+      else tmpCol.lerpColors(midCol, tipCol, (t - 0.5) * 2);
+
+      // Left & right vertex of blade ribbon
+      positions.push(cx - sx * w, y, cz - sz * w);
+      colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+      uvs.push(0, t);
+
+      positions.push(cx + sx * w, y, cz + sz * w);
+      colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+      uvs.push(1, t);
+    }
+
+    for (let s = 0; s < segs; s++) {
+      const i0 = vertOffset + s * 2;
+      indices.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+    }
+    vertOffset += (segs + 1) * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function GrassField({ reducedMotion }: GrassFieldProps) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
   const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
-
-  const geometry = useMemo(() => {
-    const g = new THREE.ConeGeometry(0.065, 0.34, 3, 1);
-    g.translate(0, 0.17, 0);
-    return g;
-  }, []);
+  const geometry = useMemo(() => buildGrassClumpGeometry(), []);
 
   const material = useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
-      roughness: 0.92,
+      vertexColors: true,
+      roughness: 0.86,
       metalness: 0.0,
+      side: THREE.DoubleSide,
     });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
@@ -72,17 +134,17 @@ export function GrassField({ reducedMotion }: GrassFieldProps) {
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          float tipWeight = clamp(position.y / 0.34, 0.0, 1.0);
+          float tipWeight = uv.y;
           float worldPhase = instanceMatrix[3].x * 0.65 + instanceMatrix[3].z * 0.55;
-          transformed.x += sin(uTime * 2.1 + worldPhase) * 0.075 * tipWeight * tipWeight;
-          transformed.z += cos(uTime * 1.6 + worldPhase * 1.3) * 0.045 * tipWeight * tipWeight;`
+          transformed.x += sin(uTime * 2.1 + worldPhase) * 0.095 * tipWeight * tipWeight;
+          transformed.z += cos(uTime * 1.65 + worldPhase * 1.3) * 0.055 * tipWeight * tipWeight;`
         );
     };
-    mat.customProgramCacheKey = () => 'himalayan-grass-wind-v1';
+    mat.customProgramCacheKey = () => 'himalayan-grass-clumps-v2';
     return mat;
   }, [uniforms]);
 
-  const count = 780;
+  const count = 1100;
 
   useEffect(() => {
     const mesh = meshRef.current;
@@ -97,20 +159,19 @@ export function GrassField({ reducedMotion }: GrassFieldProps) {
 
     for (let attempt = 0; attempt < count * 6 && placed < count; attempt++) {
       const a = rand() * Math.PI * 2;
-      const r = 1.8 + Math.sqrt(rand()) * 11.4;
+      const r = 1.6 + Math.sqrt(rand()) * 11.6;
       const bx = Math.cos(a) * r;
       const by = Math.sin(a) * r + 0.6;
       const gz = groundZ(bx, by);
       if (gz === null || !isClear(bx, by)) continue;
 
-      // Convert Blender (bx, by, gz) -> glTF Y-up (bx, gz, -by)
-      dummy.position.set(bx, gz - 0.02, -by);
-      dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.16);
-      const s = 0.72 + rand() * 0.75;
-      dummy.scale.set(s, s * (0.8 + rand() * 0.55), s);
+      dummy.position.set(bx, gz - 0.03, -by);
+      dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
+      const s = 0.72 + rand() * 0.85;
+      dummy.scale.set(s, s * (0.75 + rand() * 0.6), s);
       dummy.updateMatrix();
       mesh.setMatrixAt(placed, dummy.matrix);
-      mesh.setColorAt(placed, GRASS_COLORS[placed % GRASS_COLORS.length]);
+      mesh.setColorAt(placed, CLUMP_TINTS[placed % CLUMP_TINTS.length]);
       placed++;
     }
     mesh.count = placed;

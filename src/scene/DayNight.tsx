@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { Environment } from '@react-three/drei';
 import * as THREE from 'three';
 
 interface DayNightProps {
@@ -294,23 +294,12 @@ export function DayNight({ night, shadowSize, onNightFactor }: DayNightProps) {
 
   return (
     <>
-      <Environment key={night ? 'env-night' : 'env-day'} resolution={256} frames={1}>
-        {night ? (
-          <>
-            <Lightformer form="ring" intensity={0.9} color="#1B2845" position={[0, 14, 0]} rotation={[Math.PI / 2, 0, 0]} scale={30} />
-            <Lightformer form="circle" intensity={2.6} color="#B2C8FF" position={[18, 12, -20]} scale={10} />
-            <Lightformer form="rect" intensity={0.55} color="#2B3440" position={[0, 2, -24]} scale={[50, 12, 1]} />
-            <Lightformer form="rect" intensity={0.45} color="#6E4A28" position={[0, -10, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[32, 32, 1]} />
-          </>
-        ) : (
-          <>
-            <Lightformer form="ring" intensity={1.8} color="#8FB8DE" position={[0, 14, 0]} rotation={[Math.PI / 2, 0, 0]} scale={30} />
-            <Lightformer form="circle" intensity={5.2} color="#FFE0B0" position={[-18, 10, -22]} scale={12} />
-            <Lightformer form="rect" intensity={1.4} color="#F6C9A8" position={[0, 1, -24]} scale={[55, 14, 1]} />
-            <Lightformer form="rect" intensity={0.85} color="#8C6A4F" position={[0, -10, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[34, 34, 1]} />
-          </>
-        )}
-      </Environment>
+      <Suspense fallback={null}>
+        <Environment
+          files={night ? '/hdr/night.hdr' : '/hdr/dawn.hdr'}
+          environmentIntensity={night ? 0.52 : 1.15}
+        />
+      </Suspense>
 
       <mesh scale={[300, 300, 300]} frustumCulled={false}>
         <sphereGeometry args={[1, 32, 20]} />
