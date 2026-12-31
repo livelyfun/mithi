@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   ArrowDown,
+  Compass,
   Download,
   ExternalLink,
   FolderKanban,
@@ -12,6 +13,8 @@ import {
   Phone,
   Send,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   JOURNEY_SLIDES,
@@ -28,10 +31,14 @@ import { validateContactForm } from '../../lib/portfolio';
 interface StationOverlayProps {
   activeStation: number;
   night: boolean;
+  exploreMode: boolean;
+  soundEnabled: boolean;
   hoverLabel: string | null;
   selectedSkillId: string | null;
   selectedJourneyId: string | null;
   onToggleNight: () => void;
+  onToggleExplore: () => void;
+  onToggleSound: () => void;
   onJumpToStation: (index: number) => void;
   onOpenAllProjects: () => void;
   onSelectProject: (project: ProjectItem) => void;
@@ -47,10 +54,14 @@ const cardBase = (night: boolean) =>
 export function StationOverlay({
   activeStation,
   night,
+  exploreMode,
+  soundEnabled,
   hoverLabel,
   selectedSkillId,
   selectedJourneyId,
   onToggleNight,
+  onToggleExplore,
+  onToggleSound,
   onJumpToStation,
   onOpenAllProjects,
   onSelectProject,
@@ -115,20 +126,63 @@ export function StationOverlay({
             ))}
           </nav>
 
-          <button
-            type="button"
-            onClick={onToggleNight}
-            aria-label={night ? 'Switch to Dawn mode' : 'Switch to Night mode'}
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#141B2D]/75 backdrop-blur-md border border-[#E8DCC8]/20 text-[#F4EFE6] text-xs font-medium hover:border-[#E0A93B]/60 transition cursor-pointer"
-          >
-            {night ? <Sun className="w-3.5 h-3.5 text-[#F2C230]" /> : <Moon className="w-3.5 h-3.5 text-[#9DB4FF]" />}
-            <span>{night ? 'Dawn' : 'Night'}</span>
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleExplore}
+              aria-label={exploreMode ? 'Exit Explore 3D mode' : 'Enter Explore 3D mode'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full backdrop-blur-md border text-xs font-medium transition cursor-pointer ${
+                exploreMode
+                  ? 'bg-[#E0A93B] border-[#F2C230] text-[#141B2D]'
+                  : 'bg-[#141B2D]/75 border-[#E8DCC8]/20 text-[#F4EFE6] hover:border-[#E0A93B]/60'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{exploreMode ? 'Exit' : 'Explore'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={soundEnabled ? 'Mute sound' : 'Enable sound'}
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-full backdrop-blur-md border transition cursor-pointer ${
+                soundEnabled
+                  ? 'bg-[#E0A93B]/25 border-[#E0A93B] text-[#F2C230]'
+                  : 'bg-[#141B2D]/75 border-[#E8DCC8]/20 text-[#E8DCC8]/80 hover:border-[#E0A93B]/60'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleNight}
+              aria-label={night ? 'Switch to Dawn mode' : 'Switch to Night mode'}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#141B2D]/75 backdrop-blur-md border border-[#E8DCC8]/20 text-[#F4EFE6] text-xs font-medium hover:border-[#E0A93B]/60 transition cursor-pointer"
+            >
+              {night ? <Sun className="w-3.5 h-3.5 text-[#F2C230]" /> : <Moon className="w-3.5 h-3.5 text-[#9DB4FF]" />}
+              <span>{night ? 'Dawn' : 'Night'}</span>
+            </button>
+          </div>
         </div>
       </header>
 
+      {/* Explore Mode Bottom Bar */}
+      {exploreMode && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-full bg-[#141B2D]/85 backdrop-blur-md border border-[#E0A93B]/50 text-[#F4EFE6] text-xs shadow-2xl">
+          <span>Drag to orbit · Scroll to zoom · Click any landmark</span>
+          <button
+            type="button"
+            onClick={onToggleExplore}
+            className="px-3 py-1 rounded-full bg-[#E0A93B] text-[#141B2D] font-semibold hover:bg-[#F2C230] transition cursor-pointer"
+          >
+            Exit
+          </button>
+        </div>
+      )}
+
       {/* Live 3D Hover Tooltip */}
-      {hoverLabel && (
+      {hoverLabel && !exploreMode && (
         <div
           role="status"
           aria-live="polite"
@@ -139,7 +193,7 @@ export function StationOverlay({
       )}
 
       {/* Scroll-Driven Sections */}
-      <main className="relative z-10 pointer-events-none">
+      <main className={`relative z-10 pointer-events-none transition-opacity duration-300 ${exploreMode ? 'opacity-0' : 'opacity-100'}`}>
         {/* 0: Hero */}
         <section
           id="section-hero"
