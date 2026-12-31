@@ -1,7 +1,7 @@
 import releaseGuardianImg from '../assets/images/project_release_guardian_1797002008956.jpg';
 import waterFactoryImg from '../assets/images/project_water_factory_erp_1797002009417.jpg';
 import nepalClientsImg from '../assets/images/project_nepal_client_sites_1797002009732.jpg';
-import type { ProjectItem } from '../lib/gameWorld';
+import type { ProjectItem } from './types';
 
 export const PROJECT_IMAGES: Record<ProjectItem['imageKey'], string> = {
   'release-guardian': releaseGuardianImg,
@@ -42,6 +42,45 @@ export const PROFILE_INFO = {
     'DevOps & QA: Docker, GitHub Actions, Playwright, Lighthouse, xUnit',
   ],
 } as const;
+
+export interface SkillGroup {
+  id: 'languages' | 'frontend' | 'backend' | 'data' | 'ai-rag' | 'devops-qa';
+  title: string;
+  items: readonly string[];
+}
+
+export const SKILL_GROUPS: readonly SkillGroup[] = [
+  {
+    id: 'languages',
+    title: 'Languages',
+    items: ['TypeScript', 'JavaScript', 'Python', 'C#', 'SQL', 'HTML5', 'CSS3'],
+  },
+  {
+    id: 'frontend',
+    title: 'Frontend',
+    items: ['React', 'Next.js (App Router)', 'Vite', 'Tailwind CSS'],
+  },
+  {
+    id: 'backend',
+    title: 'Backend',
+    items: ['FastAPI', 'ASP.NET Core MVC', 'Node.js', 'Express', 'WebSockets'],
+  },
+  {
+    id: 'data',
+    title: 'Data & Cache',
+    items: ['PostgreSQL', 'SQLAlchemy', 'EF Core', 'Prisma', 'Redis'],
+  },
+  {
+    id: 'ai-rag',
+    title: 'AI & RAG',
+    items: ['RAG pipelines', 'Gemini API', 'Document retrieval flows'],
+  },
+  {
+    id: 'devops-qa',
+    title: 'DevOps & QA',
+    items: ['Docker', 'GitHub Actions', 'Playwright', 'Lighthouse', 'xUnit'],
+  },
+] as const;
 
 export interface ServiceSlide {
   id: string;
