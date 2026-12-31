@@ -154,6 +154,10 @@ export function Island({
       }
 
       if (obj instanceof THREE.Mesh) {
+        if (role === 'cloud') {
+          obj.visible = false;
+          return;
+        }
         const matName = (Array.isArray(obj.material) ? obj.material[0]?.name : obj.material?.name) || '';
         if (matName.startsWith('M_Glow')) obj.material = materials.glowHandle.material;
         else if (matName.startsWith('M_Water')) obj.material = materials.waterHandle.material;
@@ -161,8 +165,8 @@ export function Island({
         else obj.material = materials.vertexHandle.material;
 
         const isBackdrop = obj.name.startsWith('Mtn_');
-        obj.castShadow = role !== 'cloud' && !isBackdrop;
-        obj.receiveShadow = role !== 'cloud';
+        obj.castShadow = !isBackdrop;
+        obj.receiveShadow = true;
       }
     });
 

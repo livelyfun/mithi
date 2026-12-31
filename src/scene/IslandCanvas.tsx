@@ -9,6 +9,7 @@ import { CameraRig } from './CameraRig';
 import { Island, type IslandActions } from './Island';
 import { AtmosphereFX } from './AtmosphereFX';
 import { GrassField } from './GrassField';
+import { VolumetricClouds } from './VolumetricClouds';
 
 interface IslandCanvasProps extends IslandActions {
   night: boolean;
@@ -95,6 +96,7 @@ export function IslandCanvas({
             onNightFactor={handleNightFactor}
           />
           <AtmosphereFX nightFactorRef={nightFactorRef} reducedMotion={quality.reducedMotion} />
+          <VolumetricClouds nightFactorRef={nightFactorRef} reducedMotion={quality.reducedMotion} />
           <GrassField reducedMotion={quality.reducedMotion} />
           <Suspense fallback={null}>
             <Island
