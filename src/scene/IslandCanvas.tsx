@@ -1,19 +1,23 @@
 import { Component, Suspense, useCallback, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { DEFAULT_CAMERA_STOPS, type CameraStop } from '../lib/cameraPath';
 import { useSceneQuality } from './useSceneQuality';
 import { DayNight } from './DayNight';
 import { CameraRig } from './CameraRig';
 import { Island, type IslandActions } from './Island';
+import { AtmosphereFX } from './AtmosphereFX';
+import { GrassField } from './GrassField';
 
 interface IslandCanvasProps extends IslandActions {
   night: boolean;
+  exploreMode: boolean;
   progressRef: MutableRefObject<number>;
   onActiveStationChange: (index: number) => void;
 }
 
-class CanvasErrorBoundary extends Component<
+class SafeBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },
   { hasError: boolean }
 > {
@@ -28,6 +32,7 @@ class CanvasErrorBoundary extends Component<
 
 export function IslandCanvas({
   night,
+  exploreMode,
   progressRef,
   onActiveStationChange,
   onHoverLabel,
@@ -35,6 +40,8 @@ export function IslandCanvas({
   onSelectSkill,
   onSelectJourney,
   onNavigateSection,
+  onChime,
+  onDing,
 }: IslandCanvasProps) {
   const quality = useSceneQuality();
   const [stops, setStops] = useState<readonly CameraStop[]>(DEFAULT_CAMERA_STOPS);
@@ -64,7 +71,7 @@ export function IslandCanvas({
   }
 
   return (
-    <CanvasErrorBoundary fallback={posterFallback}>
+    <SafeBoundary fallback={posterFallback}>
       <div className="fixed inset-0 z-0" aria-hidden="true">
         <Canvas
           shadows={quality.shadowSize > 0 ? 'percentage' : false}
@@ -87,6 +94,8 @@ export function IslandCanvas({
             shadowSize={quality.shadowSize}
             onNightFactor={handleNightFactor}
           />
+          <AtmosphereFX nightFactorRef={nightFactorRef} reducedMotion={quality.reducedMotion} />
+          <GrassField reducedMotion={quality.reducedMotion} />
           <Suspense fallback={null}>
             <Island
               nightFactorRef={nightFactorRef}
@@ -97,16 +106,32 @@ export function IslandCanvas({
               onSelectSkill={onSelectSkill}
               onSelectJourney={onSelectJourney}
               onNavigateSection={onNavigateSection}
+              onChime={onChime}
+              onDing={onDing}
             />
           </Suspense>
           <CameraRig
             stops={stops}
             progressRef={progressRef}
             reducedMotion={quality.reducedMotion}
+            exploreMode={exploreMode}
             onActiveStationChange={onActiveStationChange}
           />
+          {!quality.reducedMotion && (
+            <SafeBoundary fallback={null}>
+              <EffectComposer multisampling={0}>
+                <Bloom
+                  mipmapBlur
+                  luminanceThreshold={1.05}
+                  intensity={night ? 0.9 : 0.32}
+                  radius={0.62}
+                />
+                <Vignette eskil={false} offset={0.24} darkness={night ? 0.5 : 0.22} />
+              </EffectComposer>
+            </SafeBoundary>
+          )}
         </Canvas>
       </div>
-    </CanvasErrorBoundary>
+    </SafeBoundary>
   );
 }

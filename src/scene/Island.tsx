@@ -16,6 +16,8 @@ export interface IslandActions {
   onSelectSkill: (skillId: string) => void;
   onSelectJourney: (journeyId: string) => void;
   onNavigateSection: (section: StationId) => void;
+  onChime?: () => void;
+  onDing?: () => void;
 }
 
 interface IslandProps extends IslandActions {
@@ -30,7 +32,15 @@ interface AnimEntry {
   baseY: number;
   baseX: number;
   phase: number;
+  vel: number;
   itemId?: string;
+}
+
+interface PropLiftEntry {
+  obj: THREE.Object3D;
+  baseY: number;
+  baseRotY: number;
+  itemId: string;
 }
 
 export function Island({
@@ -42,11 +52,15 @@ export function Island({
   onSelectSkill,
   onSelectJourney,
   onNavigateSection,
+  onChime,
+  onDing,
 }: IslandProps) {
   const { scene } = useGLTF('/models/himalayan-terrace.glb', '/draco/');
   const hoveredIdRef = useRef<string | null>(null);
   const animsRef = useRef<AnimEntry[]>([]);
-  const benchBaseYRef = useRef<Map<string, number>>(new Map());
+  const propLiftsRef = useRef<PropLiftEntry[]>([]);
+  const windBoostRef = useRef(0);
+  const flagTimeRef = useRef(0);
 
   const materials = useMemo(() => {
     const vertexMat = new THREE.MeshStandardMaterial({
@@ -73,13 +87,12 @@ export function Island({
 
   useLayoutEffect(() => {
     const anims: AnimEntry[] = [];
-    const benchMap = new Map<string, number>();
+    const propLifts: PropLiftEntry[] = [];
     const stopsByIdx = new Map<number, Partial<CameraStop>>();
     let phaseCounter = 0;
 
     scene.updateMatrixWorld(true);
     scene.traverse((obj) => {
-      // Collect camera stops/looks from GLB nodes if exported
       const stopMatch = /^CAM_Stop_(\d+)$/.exec(obj.name);
       if (stopMatch) {
         const idx = Number(stopMatch[1]);
@@ -104,7 +117,7 @@ export function Island({
 
       const role = obj.userData.role as string | undefined;
       if (role === 'wheel') {
-        anims.push({ obj, kind: 'wheel', baseY: obj.position.y, baseX: obj.position.x, phase: 0 });
+        anims.push({ obj, kind: 'wheel', baseY: obj.position.y, baseX: obj.position.x, phase: 0, vel: 0.72 });
       } else if (role === 'prayerWheel') {
         anims.push({
           obj,
@@ -112,6 +125,7 @@ export function Island({
           baseY: obj.position.y,
           baseX: obj.position.x,
           phase: phaseCounter++ * 0.7,
+          vel: 0.35,
           itemId: obj.userData.itemId as string | undefined,
         });
       } else if (role === 'cloud') {
@@ -121,6 +135,7 @@ export function Island({
           baseY: obj.position.y,
           baseX: obj.position.x,
           phase: phaseCounter++ * 1.3,
+          vel: 0,
         });
       } else if (role === 'floatRock') {
         anims.push({
@@ -129,11 +144,17 @@ export function Island({
           baseY: obj.position.y,
           baseX: obj.position.x,
           phase: phaseCounter++ * 1.9,
+          vel: 0,
         });
       }
 
-      if ((role === 'workbench' || role === 'projectProp') && obj.userData.itemId) {
-        benchMap.set(obj.uuid, obj.position.y);
+      if (role === 'projectProp' && typeof obj.userData.itemId === 'string') {
+        propLifts.push({
+          obj,
+          baseY: obj.position.y,
+          baseRotY: obj.rotation.y,
+          itemId: obj.userData.itemId,
+        });
       }
 
       if (obj instanceof THREE.Mesh) {
@@ -150,7 +171,7 @@ export function Island({
     });
 
     animsRef.current = anims;
-    benchBaseYRef.current = benchMap;
+    propLiftsRef.current = propLifts;
 
     if (onStopsLoaded && stopsByIdx.size >= DEFAULT_CAMERA_STOPS.length) {
       const merged = DEFAULT_CAMERA_STOPS.map((fallback, idx) => {
@@ -177,20 +198,41 @@ export function Island({
     materials.glowHandle.setNightFactor(nightFactorRef.current);
 
     if (reducedMotion) return;
-    materials.flagHandle.uniforms.uTime.value = t;
+
+    // Flag wind speed with click-triggered gust burst decay
+    windBoostRef.current = Math.max(0, windBoostRef.current - dt * 1.4);
+    flagTimeRef.current += dt * (1.0 + windBoostRef.current * 2.8);
+    materials.flagHandle.uniforms.uTime.value = flagTimeRef.current;
     materials.waterHandle.uniforms.uTime.value = t;
 
     for (const a of animsRef.current) {
       if (a.kind === 'wheel') {
-        a.obj.rotation.x += dt * 0.65;
+        a.obj.rotation.x += dt * a.vel;
       } else if (a.kind === 'prayerWheel') {
         const isHovered = a.itemId && hoveredIdRef.current === `skill:${a.itemId}`;
-        a.obj.rotation.y += dt * (isHovered ? 4.2 : 0.35);
+        if (isHovered) {
+          a.vel = THREE.MathUtils.lerp(a.vel, 5.2, 1 - Math.exp(-dt * 4.5));
+        } else {
+          a.vel = THREE.MathUtils.lerp(a.vel, 0.35, 1 - Math.exp(-dt * 1.1));
+        }
+        a.obj.rotation.y += dt * a.vel;
       } else if (a.kind === 'cloud') {
         a.obj.position.x = a.baseX + Math.sin(t * 0.14 + a.phase) * 1.4;
         a.obj.position.y = a.baseY + Math.cos(t * 0.22 + a.phase) * 0.22;
       } else if (a.kind === 'floatRock') {
         a.obj.position.y = a.baseY + Math.sin(t * 0.55 + a.phase) * 0.28;
+      }
+    }
+
+    // Smooth hover lift & turntable rotation on miniature project props
+    for (const p of propLiftsRef.current) {
+      const hovered = hoveredIdRef.current === `project:${p.itemId}`;
+      const targetY = hovered ? p.baseY + 0.22 : p.baseY;
+      p.obj.position.y = THREE.MathUtils.lerp(p.obj.position.y, targetY, 1 - Math.exp(-dt * 9.0));
+      if (hovered) {
+        p.obj.rotation.y += dt * 1.4;
+      } else {
+        p.obj.rotation.y = THREE.MathUtils.lerp(p.obj.rotation.y, p.baseRotY, 1 - Math.exp(-dt * 5.0));
       }
     }
   });
@@ -217,6 +259,14 @@ export function Island({
     return null;
   };
 
+  const boostPrayerWheel = (skillId: string) => {
+    for (const a of animsRef.current) {
+      if (a.kind === 'prayerWheel' && a.itemId === skillId) {
+        a.vel = Math.min(a.vel + 6.5, 11.0);
+      }
+    }
+  };
+
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
     const target = findTaggedAncestor(e.object);
     if (!target) {
@@ -238,7 +288,12 @@ export function Island({
       onHoverLabel(proj ? `${proj.title} — click to inspect` : null);
     } else if (role === 'prayerWheel' && itemId) {
       const skill = findById(SKILL_GROUPS, itemId);
-      hoveredIdRef.current = `skill:${itemId}`;
+      const key = `skill:${itemId}`;
+      if (hoveredIdRef.current !== key) {
+        boostPrayerWheel(itemId);
+        onChime?.();
+      }
+      hoveredIdRef.current = key;
       onHoverLabel(skill ? `${skill.title}: ${skill.items.slice(0, 3).join(', ')}` : null);
     } else if (role === 'chorten' && itemId) {
       const j = findById(JOURNEY_SLIDES, itemId);
@@ -265,24 +320,33 @@ export function Island({
 
     if ((role === 'workbench' || role === 'projectProp') && itemId) {
       const proj = findById(PROJECTS, itemId);
-      if (proj) onSelectProject(proj);
+      if (proj) {
+        onChime?.();
+        onSelectProject(proj);
+      }
     } else if (role === 'prayerWheel' && itemId) {
+      boostPrayerWheel(itemId);
+      onChime?.();
       onSelectSkill(itemId);
       onNavigateSection('skills');
     } else if (role === 'chorten' && itemId) {
+      onDing?.();
       onSelectJourney(itemId);
       onNavigateSection('journey');
     } else if (role === 'menuBoard') {
       onNavigateSection('about');
     } else if (role === 'mailbox' || role === 'noticeBoard') {
+      onDing?.();
       onNavigateSection('contact');
     } else if (role === 'parcelCV') {
+      onDing?.();
       const a = document.createElement('a');
       a.href = PROFILE_INFO.cvPath;
       a.download = 'Mithlesh_Kumar_Das_CV.pdf';
       a.click();
     } else if (role === 'flag' && itemId === 'summit-flag') {
-      window.location.href = `mailto:${PROFILE_INFO.email}`;
+      windBoostRef.current = 2.6;
+      onDing?.();
     }
   };
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { mapProgressWithDwell, type CameraStop } from '../lib/cameraPath';
 
@@ -7,6 +8,7 @@ interface CameraRigProps {
   stops: readonly CameraStop[];
   progressRef: MutableRefObject<number>;
   reducedMotion: boolean;
+  exploreMode: boolean;
   onActiveStationChange: (index: number) => void;
 }
 
@@ -14,6 +16,7 @@ export function CameraRig({
   stops,
   progressRef,
   reducedMotion,
+  exploreMode,
   onActiveStationChange,
 }: CameraRigProps) {
   const { camera } = useThree();
@@ -33,6 +36,10 @@ export function CameraRig({
   }, [stops]);
 
   useFrame(({ pointer }, rawDelta) => {
+    if (exploreMode) {
+      currentPos.current.copy(camera.position);
+      return;
+    }
     const dt = Math.min(rawDelta, 0.05);
     const { t, index } = mapProgressWithDwell(progressRef.current, stops);
     if (index !== lastIndexRef.current) {
@@ -55,6 +62,20 @@ export function CameraRig({
     camera.position.copy(currentPos.current);
     camera.lookAt(currentLook.current);
   });
+
+  if (exploreMode) {
+    return (
+      <OrbitControls
+        makeDefault
+        enableDamping
+        dampingFactor={0.07}
+        minDistance={12}
+        maxDistance={125}
+        maxPolarAngle={Math.PI * 0.64}
+        target={[0, 4.2, -2]}
+      />
+    );
+  }
 
   return null;
 }
