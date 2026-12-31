@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, GitBranch, X } from 'lucide-react';
 import { PROJECT_IMAGES, PROJECTS } from '../data/portfolioData';
-import {
-  filterProjects,
-  type ProjectCategory,
-  type ProjectItem,
-} from '../lib/gameWorld';
+import type { ProjectCategory, ProjectItem } from '../data/types';
+import { filterProjects } from '../lib/portfolio';
 
 interface ProjectsModalProps {
   mode: 'closed' | 'all' | 'detail';
@@ -57,7 +54,7 @@ export function ProjectsModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-5xl max-h-[88vh] overflow-y-auto rounded-2xl bg-stage-crimson border-2 border-white/25 shadow-2xl p-6 sm:p-8"
+        className="relative w-full max-w-5xl max-h-[88vh] overflow-y-auto rounded-2xl bg-[#2B3440] border-2 border-white/25 shadow-2xl p-6 sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4 mb-6">
@@ -65,13 +62,13 @@ export function ProjectsModal({
             <button
               type="button"
               onClick={onBackToAll}
-              className="inline-flex items-center gap-2 text-xs font-semibold text-white/90 hover:text-[#FFE01B] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-white/90 hover:text-[#E0A93B] transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>All Projects</span>
             </button>
           ) : (
-            <h2 className="font-pixel text-lg sm:text-2xl text-white">
+            <h2 className="font-display text-lg sm:text-2xl text-white">
               All Projects
             </h2>
           )}
@@ -80,7 +77,7 @@ export function ProjectsModal({
             type="button"
             onClick={onClose}
             aria-label="Close projects modal"
-            className="w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FFE01B]"
+            className="w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E0A93B]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -101,7 +98,7 @@ export function ProjectsModal({
               <p className="text-xs font-medium text-amber-200/90">
                 {selectedProject.categoryLabel}
               </p>
-              <h3 className="font-pixel text-lg sm:text-xl text-[#FFE01B] leading-snug">
+              <h3 className="font-display text-lg sm:text-xl text-[#E0A93B] leading-snug">
                 {selectedProject.title}
               </h3>
               <p className="text-sm font-medium text-white">
@@ -162,7 +159,7 @@ export function ProjectsModal({
                     aria-pressed={active}
                     className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-[#FFE01B] text-slate-950 shadow-sm'
+                        ? 'bg-[#E0A93B] text-slate-950 shadow-sm'
                         : 'bg-black/30 text-white hover:bg-black/50 border border-white/20'
                     }`}
                   >
@@ -197,7 +194,7 @@ export function ProjectsModal({
                   </button>
 
                   <div className="p-4 flex-1 flex flex-col">
-                    <h3 className="font-pixel text-xs sm:text-sm text-[#FFE01B] leading-snug">
+                    <h3 className="font-display text-xs sm:text-sm text-[#E0A93B] leading-snug">
                       {project.title}
                     </h3>
                     <p className="text-xs text-rose-50/90 mt-2 leading-relaxed flex-1">
@@ -210,7 +207,7 @@ export function ProjectsModal({
                       <button
                         type="button"
                         onClick={() => onSelectProject(project)}
-                        className="text-xs font-semibold text-white hover:text-[#FFE01B] cursor-pointer"
+                        className="text-xs font-semibold text-white hover:text-[#E0A93B] cursor-pointer"
                       >
                         Inspect →
                       </button>

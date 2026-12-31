@@ -2,33 +2,33 @@
   "name": "mithlesh-kumar-das-portfolio",
   "private": true,
   "version": "1.0.0",
-  "description": "3D room portfolio of Mithlesh Kumar Das — backend and full-stack developer.",
+  "description": "Himalayan Terrace — interactive 3D portfolio of Mithlesh Kumar Das, full-stack and AI engineer.",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "lint": "tsc --noEmit",
+    "test": "node --test src/lib/*.test.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
-  "devDependencies": {
-    "@ashthornton/asscroll": "^2.0.7",
-    "events": "^3.3.0",
-    "gsap": "^3.10.4",
-    "lil-gui": "^0.16.1",
-    "three": "^0.141.0",
-    "vite": "^6.0.0"
-  },
   "dependencies": {
+    "@react-three/drei": "^10.0.6",
+    "@react-three/fiber": "^9.1.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/howler": "^2.2.13",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "gsap": "^3.12.7",
     "howler": "^2.2.4",
     "lucide-react": "^1.90.0",
     "motion": "^15.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
+    "three": "^0.175.0",
     "typescript": "^7.0.2"
+  },
+  "devDependencies": {
+    "@types/three": "^0.175.0",
+    "vite": "^6.0.0"
   }
 }

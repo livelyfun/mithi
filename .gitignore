@@ -24,3 +24,12 @@ pnpm-debug.log*
 # vercel / netlify
 .vercel
 .netlify
+
+# blender
+blender/renders/*.png
+!blender/renders/checkpoints/
+*.blend1
+*.blend
+blender/*_export.blend
+__pycache__/
+*.pyc
