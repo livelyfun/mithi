@@ -71,7 +71,7 @@ export function useSceneQuality(): SceneQuality {
       setQuality({
         tier: 'low',
         dpr: [1, 1],
-        shadowSize: 1024,
+        shadowSize: 2048,
         reducedMotion,
         webglSupported: true,
       });
@@ -81,7 +81,7 @@ export function useSceneQuality(): SceneQuality {
     setQuality({
       tier: 'high',
       dpr: [1, 1.5],
-      shadowSize: 2048,
+      shadowSize: 4096,
       reducedMotion: false,
       webglSupported: true,
     });

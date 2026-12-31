@@ -24,87 +24,66 @@ function createSoftSpriteTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Generates a realistic lunar albedo map with dark basalt maria and crater rims.
- */
-function createLunarAlbedoTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#D9DDE4';
-  ctx.fillRect(0, 0, w, h);
-
-  let seed = 31415;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  // Large dark basalt maria patches
-  for (let i = 0; i < 16; i++) {
-    const cx = rand() * w;
-    const cy = 22 + rand() * (h - 44);
-    const r = 12 + rand() * 28;
-    const g = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-    g.addColorStop(0, 'rgba(112, 118, 128, 0.58)');
-    g.addColorStop(0.65, 'rgba(130, 136, 146, 0.30)');
-    g.addColorStop(1, 'rgba(130, 136, 146, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Scattered craters with bright sunlit rims & dark bowls
-  for (let i = 0; i < 65; i++) {
-    const cx = rand() * w;
-    const cy = 10 + rand() * (h - 20);
-    const r = 2 + rand() * 7;
-    ctx.fillStyle = 'rgba(102, 108, 118, 0.32)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(245, 247, 250, 0.42)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx - 0.5, cy - 0.5, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 const MOON_VERT = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormal;
+  varying vec3 vWorldPos;
   void main() {
     vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
 const MOON_FRAG = /* glsl */ `
   uniform sampler2D uMap;
+  uniform sampler2D uBumpMap;
   uniform float uOpacity;
   uniform vec3 uLightDir;
   varying vec2 vUv;
   varying vec3 vNormal;
+  varying vec3 vWorldPos;
+
   void main() {
     vec3 albedo = texture2D(uMap, vUv).rgb;
-    float ndl = dot(normalize(vNormal), normalize(uLightDir));
-    float lit = smoothstep(-0.16, 0.42, ndl);
-    // Linear-space lunar shading so dark basalt maria & craters read crisply without whiteout
-    vec3 earthshine = albedo * vec3(0.03, 0.045, 0.085);
-    vec3 sunlit = albedo * vec3(0.88, 0.86, 0.80);
-    vec3 col = mix(earthshine, sunlit, lit);
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L = normalize(uLightDir);
+
+    // Central-difference spherical tangent bump mapping from real NASA LRO elevation
+    vec2 du = vec2(1.0 / 512.0, 0.0);
+    vec2 dv = vec2(0.0, 1.0 / 256.0);
+    float hL = texture2D(uBumpMap, vUv - du).r;
+    float hR = texture2D(uBumpMap, vUv + du).r;
+    float hD = texture2D(uBumpMap, vUv - dv).r;
+    float hU = texture2D(uBumpMap, vUv + dv).r;
+    float dHdu = (hR - hL) * 4.2;
+    float dHdv = (hU - hD) * 4.2;
+
+    // Construct stable orthonormal spherical tangent frame
+    vec3 upRef = abs(N.y) < 0.98 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(upRef, N));
+    vec3 B = normalize(cross(N, T));
+    vec3 bumpedN = normalize(N - T * dHdu - B * dHdv);
+
+    float ndlMacro = dot(N, L);
+    float ndlBump = max(dot(bumpedN, L), 0.0);
+    float ndv = max(dot(bumpedN, V), 0.14);
+
+    // Lommel-Seeliger lunar regolith reflectance: keeps lit limb bright, drops sharply at cratered terminator
+    float lommel = ndlBump / (ndlBump + ndv + 0.06);
+    float terminator = smoothstep(-0.14, 0.24, ndlMacro);
+    // Crisp terminator crater rim grazing highlight / shadow contrast
+    float craterShade = mix(1.0, clamp(ndlBump * 2.2, 0.08, 1.35), smoothstep(0.45, -0.04, ndlMacro));
+
+    float litStrength = mix(0.0, lommel * 2.05 * craterShade, terminator);
+    // Faint cool earthshine on the unlit crescent so dark limb never looks like a harsh black hole
+    vec3 earthshine = albedo * vec3(0.028, 0.044, 0.088);
+    vec3 sunlit = albedo * vec3(0.95, 0.93, 0.86) * litStrength;
+
+    vec3 col = earthshine + sunlit;
     gl_FragColor = vec4(col, uOpacity);
   }
 `;
@@ -133,7 +112,18 @@ interface BirdSpec {
 
 export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProps) {
   const spriteTex = useMemo(() => createSoftSpriteTexture(), []);
-  const lunarTex = useMemo(() => createLunarAlbedoTexture(), []);
+  const { lunarAlbedo, lunarBump } = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    const albedo = loader.load('/textures/space/moon_albedo.jpg');
+    albedo.colorSpace = THREE.SRGBColorSpace;
+    albedo.anisotropy = 4;
+    const bump = loader.load('/textures/space/moon_bump.jpg');
+    bump.colorSpace = THREE.NoColorSpace;
+    bump.wrapS = THREE.RepeatWrapping;
+    bump.wrapT = THREE.ClampToEdgeWrapping;
+    return { lunarAlbedo: albedo, lunarBump: bump };
+  }, []);
+
   const puffGroupRef = useRef<THREE.Group | null>(null);
   const fireflyRef = useRef<THREE.Points | null>(null);
   const birdGroupRef = useRef<THREE.Group | null>(null);
@@ -144,11 +134,12 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
 
   const moonUniforms = useMemo(
     () => ({
-      uMap: { value: lunarTex },
+      uMap: { value: lunarAlbedo },
+      uBumpMap: { value: lunarBump },
       uOpacity: { value: 0 },
-      uLightDir: { value: new THREE.Vector3(-0.72, 0.32, 0.61).normalize() },
+      uLightDir: { value: new THREE.Vector3(-0.74, 0.28, 0.61).normalize() },
     }),
-    [lunarTex]
+    [lunarAlbedo, lunarBump]
   );
 
   // Soft plumes: waterfall mist, Tea House chimney smoke, and brass kettle steam
@@ -243,11 +234,12 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
   useEffect(() => {
     return () => {
       spriteTex.dispose();
-      lunarTex.dispose();
+      lunarAlbedo.dispose();
+      lunarBump.dispose();
       fireflyGeo.dispose();
       wingGeo.dispose();
     };
-  }, [spriteTex, lunarTex, fireflyGeo, wingGeo]);
+  }, [spriteTex, lunarAlbedo, lunarBump, fireflyGeo, wingGeo]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -312,7 +304,6 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
       }
     }
 
-    // 3D Cratered Lunar Phase Sphere & Silvery Corona (mutate live uniforms directly)
     const moonOp = Math.max(0, (nf - 0.15) / 0.85);
     if (moonMatRef.current) {
       moonMatRef.current.uniforms.uOpacity.value = moonOp;
@@ -323,18 +314,18 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
     if (moonHaloRef.current) {
       moonHaloRef.current.visible = nf > 0.15;
       const mat = moonHaloRef.current.material as THREE.SpriteMaterial;
-      mat.opacity = moonOp * 0.32;
+      mat.opacity = moonOp * 0.28;
     }
 
-    // Layered aerial haze veils drifting across Kanchenjunga slopes
+    // Soft valley mist veils complementing the mountain height fog
     if (hazeGroupRef.current && !reducedMotion) {
       hazeGroupRef.current.children.forEach((child, i) => {
         if (!(child instanceof THREE.Sprite)) return;
-        const baseX = (i - 3.5) * 28;
-        child.position.x = baseX + Math.sin(t * 0.05 + i * 1.4) * 9;
+        const baseX = (i - 3.5) * 30;
+        child.position.x = baseX + Math.sin(t * 0.045 + i * 1.4) * 10;
         const mat = child.material as THREE.SpriteMaterial;
-        mat.color.set(nf > 0.5 ? '#263244' : '#F6DEC9');
-        mat.opacity = THREE.MathUtils.lerp(0.3, 0.2, nf);
+        mat.color.set(nf > 0.5 ? '#1B2538' : '#EBCAB0');
+        mat.opacity = THREE.MathUtils.lerp(0.18, 0.12, nf);
       });
     }
   });
@@ -385,19 +376,19 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
         ))}
       </group>
 
-      {/* Layered Aerial Mountain Haze Veils across Kanchenjunga slopes */}
+      {/* Subtle Low Valley Mist veils below the peaks */}
       <group ref={hazeGroupRef}>
         {Array.from({ length: 8 }, (_, i) => (
           <sprite
             key={i}
-            position={[(i - 3.5) * 28, -10 + (i % 3) * 7, -125 - (i % 2) * 28]}
-            scale={[92 + (i % 3) * 22, 26 + (i % 2) * 10, 1]}
+            position={[(i - 3.5) * 30, -18 + (i % 3) * 4, -125 - (i % 2) * 28]}
+            scale={[110 + (i % 3) * 24, 24 + (i % 2) * 8, 1]}
           >
             <spriteMaterial
               map={spriteTex}
-              color="#F6DEC9"
+              color="#EBCAB0"
               transparent
-              opacity={0.3}
+              opacity={0.18}
               depthWrite={false}
               fog={false}
             />
@@ -405,8 +396,8 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
         ))}
       </group>
 
-      {/* 3D Cratered Lunar Phase Sphere + Silvery Corona */}
-      <sprite ref={moonHaloRef} position={[62, 18, -210]} scale={[42, 42, 1]} visible={false}>
+      {/* Real NASA LRO Cratered Lunar Sphere + Atmospheric Corona */}
+      <sprite ref={moonHaloRef} position={[56, 20, -190]} scale={[46, 46, 1]} visible={false}>
         <spriteMaterial
           map={spriteTex}
           color="#A8C0F0"
@@ -417,8 +408,8 @@ export function AtmosphereFX({ nightFactorRef, reducedMotion }: AtmosphereFXProp
           blending={THREE.AdditiveBlending}
         />
       </sprite>
-      <mesh ref={moonMeshRef} position={[62, 18, -205]} visible={false} rotation={[0, -0.4, 0.15]}>
-        <sphereGeometry args={[7.2, 32, 24]} />
+      <mesh ref={moonMeshRef} position={[56, 20, -185]} visible={false} rotation={[0.06, -1.65, 0.14]}>
+        <sphereGeometry args={[7.4, 48, 36]} />
         <shaderMaterial
           ref={moonMatRef}
           transparent

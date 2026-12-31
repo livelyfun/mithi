@@ -3,6 +3,7 @@ import { createFlagMaterial } from './flagMaterial';
 import { createGlowMaterial } from './glowMaterial';
 import { createWaterMaterial } from './waterMaterial';
 import { createTactileVertexMaterial } from './tactileVertexMaterial';
+import { createMountainMaterial } from './mountainMaterial';
 
 export interface PBRLibrary {
   materials: Record<string, THREE.Material>;
@@ -172,11 +173,88 @@ function attachFoliageSway(mat: THREE.MeshStandardMaterial, uniforms: { uTime: {
   mat.customProgramCacheKey = () => `himalayan-foliage-sway-${strength.toFixed(3)}`;
 }
 
+const CLOUD_SHADOW_MATERIALS = new Set([
+  'PBR_Grass',
+  'PBR_CliffRock',
+  'PBR_StoneWall',
+  'PBR_Brick',
+  'PBR_RoofTile',
+  'PBR_Plaster',
+  'PBR_Timber',
+  'PBR_Snow',
+]);
+
+function attachCloudShadows(
+  mat: THREE.MeshStandardMaterial,
+  uniforms: { uTime: { value: number }; uNight: { value: number } },
+  cacheKey: string
+) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCloudTime = uniforms.uTime;
+    shader.uniforms.uCloudNight = uniforms.uNight;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCloudWorldPos;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 csWp = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          csWp = instanceMatrix * csWp;
+        #endif
+        vCloudWorldPos = ( modelMatrix * csWp ).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uCloudTime;
+        uniform float uCloudNight;
+        varying vec3 vCloudWorldPos;
+        float csHash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.5);
+          return fract(p.x * p.y);
+        }
+        float csNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = csHash21(i);
+          float b = csHash21(i + vec2(1.0, 0.0));
+          float c = csHash21(i + vec2(0.0, 1.0));
+          float d = csHash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float csFbm(vec2 p) {
+          float v = 0.0;
+          v += 0.62 * csNoise(p);
+          v += 0.38 * csNoise(p * 2.07 + vec2(4.1, 1.7));
+          return v;
+        }`
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        vec2 csUv = vCloudWorldPos.xz * 0.055 + vec2(uCloudTime * 0.032, uCloudTime * 0.011);
+        float csN = csFbm(csUv);
+        float csShade = mix(1.0, mix(0.66, 1.0, smoothstep(0.32, 0.72, csN)), 1.0 - uCloudNight);
+        reflectedLight.directDiffuse *= csShade;
+        reflectedLight.directSpecular *= csShade;`
+      );
+  };
+  mat.customProgramCacheKey = () => `himalayan-cloud-shadow-${cacheKey}`;
+}
+
 export function createPBRLibrary(maxAnisotropy: number): PBRLibrary {
   const loader = new THREE.TextureLoader();
   const texturesToDispose: THREE.Texture[] = [];
   const materials: Record<string, THREE.Material> = {};
   const foliageUniforms = { uTime: { value: 0 } };
+  const cloudUniforms = { uTime: { value: 0 }, uNight: { value: 0 } };
+  let cliffDiffTex: THREE.Texture | null = null;
+  let cliffNorTex: THREE.Texture | null = null;
+  let snowDiffTex: THREE.Texture | null = null;
+  let snowNorTex: THREE.Texture | null = null;
 
   const loadTex = (url: string, isSRGB: boolean, repeat: [number, number]) => {
     const tex = loader.load(url);
@@ -193,7 +271,14 @@ export function createPBRLibrary(maxAnisotropy: number): PBRLibrary {
     const map = loadTex(`${base}/diff.jpg`, true, cfg.repeat);
     const normalMap = loadTex(`${base}/nor.jpg`, false, cfg.repeat);
     const armMap = loadTex(`${base}/arm.jpg`, false, cfg.repeat);
-    materials[cfg.matName] = new THREE.MeshStandardMaterial({
+    if (cfg.matName === 'PBR_CliffRock') {
+      cliffDiffTex = map;
+      cliffNorTex = normalMap;
+    } else if (cfg.matName === 'PBR_Snow') {
+      snowDiffTex = map;
+      snowNorTex = normalMap;
+    }
+    const stdMat = new THREE.MeshStandardMaterial({
       name: cfg.matName,
       map,
       normalMap,
@@ -206,6 +291,10 @@ export function createPBRLibrary(maxAnisotropy: number): PBRLibrary {
       color: cfg.tint ? new THREE.Color(cfg.tint) : new THREE.Color('#FFFFFF'),
       envMapIntensity: cfg.envIntensity ?? 1.0,
     });
+    if (CLOUD_SHADOW_MATERIALS.has(cfg.matName)) {
+      attachCloudShadows(stdMat, cloudUniforms, cfg.matName);
+    }
+    materials[cfg.matName] = stdMat;
   }
 
   // Hammered metallic Brass/Gold (Stupa spire, prayer wheels, kettle, finials)
@@ -307,10 +396,21 @@ export function createPBRLibrary(maxAnisotropy: number): PBRLibrary {
   const vertexHandle = createTactileVertexMaterial();
   materials.M_Vertex = vertexHandle.material;
 
+  const mountainHandle =
+    cliffDiffTex && cliffNorTex && snowDiffTex && snowNorTex
+      ? createMountainMaterial(cliffDiffTex, cliffNorTex, snowDiffTex, snowNorTex)
+      : null;
+  if (mountainHandle) {
+    materials.PBR_Mountain = mountainHandle.material;
+  }
+
   return {
     materials,
     update: (time: number, nightFactor: number) => {
       foliageUniforms.uTime.value = time;
+      cloudUniforms.uTime.value = time;
+      cloudUniforms.uNight.value = nightFactor;
+      mountainHandle?.update(time, nightFactor);
       waterHandle.update(time);
       flagHandle.uniforms.uTime.value = time;
       glowHandle.setNightFactor(nightFactor);
@@ -319,6 +419,7 @@ export function createPBRLibrary(maxAnisotropy: number): PBRLibrary {
     dispose: () => {
       texturesToDispose.forEach((t) => t.dispose());
       Object.values(materials).forEach((m) => m.dispose());
+      mountainHandle?.dispose();
       waterHandle.dispose();
       flagHandle.dispose();
       glowHandle.dispose();

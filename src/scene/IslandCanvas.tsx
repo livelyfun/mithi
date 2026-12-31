@@ -123,11 +123,11 @@ export function IslandCanvas({
             <SafeBoundary fallback={null}>
               <EffectComposer multisampling={0}>
                 <N8AO
-                  halfRes
-                  aoRadius={1.4}
-                  intensity={1.75}
-                  distanceFalloff={0.85}
-                  color="#1B1612"
+                  halfRes={quality.tier !== 'high'}
+                  aoRadius={0.95}
+                  intensity={2.0}
+                  distanceFalloff={0.78}
+                  color="#121826"
                 />
                 <Bloom
                   mipmapBlur
